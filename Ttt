@@ -1,1 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ephemeral Tic-Tac-Toe</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <!-- Load Tone.js for sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        /* Custom styles to enhance the board aesthetics and responsiveness */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1e293b; /* Slate-800 background */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 1rem;
+        }
 
+        /* --- Game Board Styles (unchanged) --- */
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            width: 100%;
+            max-width: 360px;
+            aspect-ratio: 1 / 1;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+            border-radius: 1.5rem;
+            overflow: hidden;
+            background-color: #334155;
+        }
+
+        .cell {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 3rem;
+            font-weight: 900;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s, color 0.4s;
+            border: 2px solid #475569;
+            user-select: none;
+        }
+
+        .cell:hover:not(.x, .o, .x-warn, .o-warn, .disabled) {
+            background-color: #475569;
+        }
+
+        /* Customize X and O colors */
+        .cell.x { color: #3b82f6; }
+        .cell.o { color: #ef4444; }
+
+        /* Warning state colors (Grey) */
+        .cell.x-warn, .cell.o-warn {
+            color: #64748b;
+            font-weight: 500;
+            animation: pulseFade 1.5s infinite alternate;
+        }
+        @keyframes pulseFade {
+            from { opacity: 1; }
+            to { opacity: 0.7; }
+        }
+
+        /* Internal Borders Fix */
+        .game-board > .cell:nth-child(3n) { border-right-width: 0; }
+        .game-board > .cell:nth-child(3n+1) { border-left-width: 0; }
+        .game-board > .cell:nth-child(n):nth-child(-n+3) { border-top-width: 0; }
+        .game-board > .cell:nth-child(n+7) { border-bottom-width: 0; }
+        .cell:nth-child(2), .cell:nth-child(5), .cell:nth-child(8) {
+            border-left-width: 2px;
+            border-right-width: 2px;
+        }
+        .cell:nth-child(4), .cell:nth-child(5), .cell:nth-child(6) {
+            border-top-width: 2px;
+            border-bottom-width: 2px;
+        }
+        
+        /* Message Box Styling */
+        .message-box {
+            animation: fadeIn 0.5s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="main-container" class="flex flex-col items-center w-full max-w-lg">
+    <h1 class="text-3xl font-extrabold text-white mb-8 md:text-5xl text-center">Ephemeral Tic-Tac-Toe</h1>
+
+    <!-- --- VIEW 1: TITLE SCREEN --- -->
+    <div id="title-screen" class="view flex flex-col items-center p-8 bg-slate-700 rounded-xl shadow-2xl w-full">
+        <p class="text-slate-300 text-lg mb-8 text-center">The classic game, where nothing lasts forever.</p>
+        
+        <button onclick="Tone.start(); startGame()" class="w-full mb-4 bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-6 rounded-xl transition shadow-lg shadow-green-500/50 text-xl">
+            Start Game
+        </button>
+
+        <button onclick="showRulesScreen()" class="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-6 rounded-xl transition shadow-md">
+            View Rules
+        </button>
+    </div>
+
+    <!-- --- VIEW 2: RULES SCREEN --- -->
+    <div id="rules-screen" class="view hidden flex-col items-center p-6 bg-slate-700 rounded-xl shadow-2xl w-full text-slate-300 text-left">
+        <h2 class="text-2xl font-bold text-white mb-4">Game Rules (3-Turn Fade)</h2>
+        <div class="space-y-4 text-sm">
+            <p>You are **X** (Blue), and the AI is **O** (Red).</p>
+            
+            <p class="font-bold text-lg text-blue-300">The Ephemeral Rule:</p>
+            <ul class="list-decimal list-inside ml-4 space-y-2">
+                <li>**Both** 'X' and 'O' marks are temporary.</li>
+                <li>Each move disappears after the player who placed it makes **two** subsequent moves. (The move lasts for 3 total turns).</li>
+                <li>**The Warning:** One turn before a move is removed, it will turn **grey and pulse** to give you a warning.</li>
+            </ul>
+            
+            <p class="font-bold text-lg text-white">Winning:</p>
+            <p>You must get three of your active marks ('X' or 'X_WARN') in a row (horizontally, vertically, or diagonally) before the opponent does. Since pieces disappear, you must complete your line before your first piece in that line fades!</p>
+        </div>
+        
+        <button onclick="showTitleScreen()" class="mt-8 bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-6 rounded-xl transition shadow-md">
+            Back to Title
+        </button>
+    </div>
+
+    <!-- --- VIEW 3: GAME SCREEN --- -->
+    <div id="game-screen" class="view hidden flex-col items-center w-full">
+        <!-- Game Status Message Box -->
+        <div id="message-box" class="message-box w-full bg-indigo-600 text-white p-4 rounded-xl text-center font-semibold mb-6 shadow-lg transition-all">
+            Your turn.
+        </div>
+
+        <!-- The 3x3 Game Board -->
+        <div id="board" class="game-board">
+            <!-- Cells will be generated by JavaScript -->
+        </div>
+
+        <!-- Controls -->
+        <div class="mt-8 flex space-x-4">
+            <button id="reset-button" class="bg-indigo-500 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl transition shadow-lg shadow-indigo-500/50">
+                Restart Game
+            </button>
+            <button onclick="showTitleScreen()" class="bg-slate-500 hover:bg-slate-600 text-white font-bold py-3 px-6 rounded-xl transition shadow-md">
+                Main Menu
+            </button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    // --- Configuration and State ---
+    const BOARD_SIZE = 3;
+    // Moves disappear after a player places their 3rd piece. History stores up to 2 moves.
+    const HISTORY_MAX_SIZE = 2; 
+    
+    // State values: '', 'X', 'O', 'X_WARN', 'O_WARN'
+    let board = Array(BOARD_SIZE).fill(null).map(() => Array(BOARD_SIZE).fill(''));
+    let xMoveHistory = []; 
+    let oMoveHistory = []; 
+    
+    let currentPlayer = 'X';
+    let isGameOver = false;
+    let turnCount = 0;
+
+    // --- DOM Elements ---
+    const boardElement = document.getElementById('board');
+    const messageBox = document.getElementById('message-box');
+    const resetButton = document.getElementById('reset-button');
+    const views = {
+        title: document.getElementById('title-screen'),
+        rules: document.getElementById('rules-screen'),
+        game: document.getElementById('game-screen')
+    };
+    
+    // --- Sound Setup (Tone.js) ---
+    const synth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "square" },
+        envelope: { attack: 0.005, decay: 0.1, sustain: 0.05, release: 0.5 },
+    }).toDestination();
+    
+    /**
+     * Plays a brief, ascending celebratory chord.
+     */
+    function playWinSound() {
+        try {
+            synth.triggerAttackRelease(["C5", "E5", "G5"], "4n", Tone.now());
+        } catch (e) {
+            console.error("Failed to play sound:", e);
+        }
+    }
+
+
+    // --- View Management ---
+
+    function setView(viewName) {
+        Object.values(views).forEach(view => view.classList.add('hidden'));
+        views[viewName].classList.remove('hidden');
+    }
+
+    window.showTitleScreen = () => {
+        setView('title');
+    };
+
+    window.showRulesScreen = () => {
+        setView('rules');
+    };
+
+    window.startGame = () => {
+        resetGame(); // Reset game state before showing the game screen
+        setView('game');
+    };
+
+    // --- Utility Functions ---
+
+    /**
+     * Updates the status message box.
+     */
+    function updateMessage(msg, colorClass = 'bg-indigo-600') {
+        messageBox.textContent = msg;
+        messageBox.className = 'message-box w-full text-white p-4 rounded-xl text-center font-semibold mb-6 shadow-lg transition-all';
+        messageBox.classList.add(colorClass);
+    }
+
+    /**
+     * Renders the current state of the board onto the UI.
+     */
+    function renderBoard() {
+        boardElement.innerHTML = '';
+        board.forEach((row, r) => {
+            row.forEach((cellContent, c) => {
+                const cell = document.createElement('div');
+                cell.setAttribute('data-row', r);
+                cell.setAttribute('data-col', c);
+                cell.classList.add('cell', 'text-slate-100');
+
+                if (cellContent.startsWith('X')) {
+                    cell.textContent = 'X';
+                    cell.classList.add(cellContent === 'X_WARN' ? 'x-warn' : 'x');
+                } else if (cellContent.startsWith('O')) {
+                    cell.textContent = 'O';
+                    cell.classList.add(cellContent === 'O_WARN' ? 'o-warn' : 'o');
+                }
+
+                if (!isGameOver && cellContent === '') {
+                    cell.addEventListener('click', () => handleCellClick(r, c));
+                } else {
+                    cell.classList.add('disabled');
+                }
+
+                boardElement.appendChild(cell);
+            });
+        });
+    }
+
+    /**
+     * Checks if the last move resulted in a win.
+     */
+    function checkWin(player) {
+        const marker = player === 'X' ? ['X', 'X_WARN'] : ['O', 'O_WARN'];
+        const isPlayer = (cell) => marker.includes(cell);
+
+        for (let i = 0; i < BOARD_SIZE; i++) {
+            if (board[i].every(isPlayer)) return true; // Row
+            if (board.every(row => isPlayer(row[i]))) return true; // Column
+        }
+
+        const diag1 = [board[0][0], board[1][1], board[2][2]].every(isPlayer);
+        const diag2 = [board[0][2], board[1][1], board[2][0]].every(isPlayer);
+
+        return diag1 || diag2;
+    }
+
+    /**
+     * Checks if the board is full (for a draw).
+     */
+    function checkDraw() {
+        return board.every(row => row.every(cell => cell !== ''));
+    }
+
+    /**
+     * Applies the fading rule for the current player, handling the warning and clearing.
+     */
+    function applyFadingRule(history, normalMarker, warnMarker) {
+        
+        // 1. Check for disappearance (history length is now > HISTORY_MAX_SIZE, i.e., > 2, on the 3rd move)
+        if (history.length > HISTORY_MAX_SIZE) {
+            const [oldR, oldC] = history.shift(); // Remove the oldest move from history
+            if (board[oldR][oldC] === warnMarker) {
+                board[oldR][oldC] = ''; // Clear the cell on the board
+            }
+        }
+
+        // 2. Check for Fading Warning (history length is now HISTORY_MAX_SIZE, i.e., 2)
+        if (history.length === HISTORY_MAX_SIZE) {
+            const [warnR, warnC] = history[0]; // The move at index 0 is now the one to be warned
+            if (board[warnR][warnC] === normalMarker) {
+                board[warnR][warnC] = warnMarker;
+            }
+        }
+    }
+
+
+    /**
+     * Handles the user's click on a cell.
+     */
+    function handleCellClick(r, c) {
+        if (isGameOver || board[r][c] !== '' || currentPlayer !== 'X') {
+            return;
+        }
+        
+        // 1. Apply Fading Rule *before* placing the new move
+        applyFadingRule(xMoveHistory, 'X', 'X_WARN');
+
+        // 2. Place the new move for 'X'
+        board[r][c] = 'X';
+        xMoveHistory.push([r, c]);
+        turnCount++;
+        
+        renderBoard();
+
+        // 3. Check for Game Over conditions
+        if (checkWin('X')) {
+            isGameOver = true;
+            updateMessage('🎉 You Win! Strategy pays off!', 'bg-green-600');
+            playWinSound(); // Play sound on win
+            renderBoard();
+            return;
+        }
+
+        if (checkDraw()) {
+            isGameOver = true;
+            updateMessage('Tough Draw! The board is full.', 'bg-yellow-600');
+            renderBoard();
+            return;
+        }
+
+        // 4. Switch turn and let AI move
+        currentPlayer = 'O';
+        updateMessage("AI's turn...", 'bg-indigo-600');
+        setTimeout(aiMove, 750);
+    }
+
+    /**
+     * Implements the AI's move and applies the ephemeral rule.
+     */
+    function aiMove() {
+        if (isGameOver) return;
+
+        let move = null;
+        const availableMoves = [];
+        board.forEach((row, r) => {
+            row.forEach((cell, c) => {
+                if (cell === '') availableMoves.push({ r, c });
+            });
+        });
+
+        if (availableMoves.length === 0) return;
+
+        // --- AI Strategy (Simplified) ---
+        
+        // 1. Check for immediate winning move for 'O'
+        for (const { r, c } of availableMoves) {
+            board[r][c] = 'O';
+            if (checkWin('O')) {
+                move = { r, c };
+                break;
+            }
+            board[r][c] = '';
+        }
+
+        // 2. Block immediate winning move for 'X'
+        if (!move) {
+            for (const { r, c } of availableMoves) {
+                board[r][c] = 'X';
+                if (checkWin('X')) {
+                    move = { r, c };
+                    board[r][c] = '';
+                    break;
+                }
+                board[r][c] = '';
+            }
+        }
+
+        // 3. Take center/corners/sides
+        if (!move) {
+            if (board[1][1] === '') { move = { r: 1, c: 1 }; }
+            if (!move) {
+                const corners = [{ r: 0, c: 0 }, { r: 0, c: 2 }, { r: 2, c: 0 }, { r: 2, c: 2 }];
+                for (const { r, c } of corners) {
+                    if (board[r][c] === '') { move = { r, c }; break; }
+                }
+            }
+            if (!move) {
+                move = availableMoves[Math.floor(Math.random() * availableMoves.length)];
+            }
+        }
+
+        // --- Execution ---
+
+        if (move) {
+            // 1. Apply Fading Rule *before* placing the new move
+            applyFadingRule(oMoveHistory, 'O', 'O_WARN');
+
+            // 2. Make the move
+            board[move.r][move.c] = 'O';
+            oMoveHistory.push([move.r, move.c]);
+            turnCount++;
+        }
+
+        // 4. Check for Game Over conditions after AI move
+        if (checkWin('O')) {
+            isGameOver = true;
+            updateMessage('🤖 AI Wins! Better luck next time.', 'bg-red-600');
+        } else if (checkDraw()) {
+            isGameOver = true;
+            updateMessage('Tough Draw! The board is full.', 'bg-yellow-600');
+        } else {
+            currentPlayer = 'X';
+            updateMessage('Your turn.', 'bg-blue-600');
+        }
+
+        // Final UI update
+        renderBoard();
+    }
+
+    /**
+     * Resets all game state and restarts.
+     */
+    function resetGame() {
+        board = Array(BOARD_SIZE).fill(null).map(() => Array(BOARD_SIZE).fill(''));
+        xMoveHistory = [];
+        oMoveHistory = []; 
+        currentPlayer = 'X';
+        isGameOver = false;
+        turnCount = 0;
+        updateMessage('Your turn.', 'bg-indigo-600');
+        renderBoard();
+    }
+
+    // --- Initialization ---
+
+    // Set up reset button to reset and start the game
+    resetButton.addEventListener('click', startGame);
+
+    // Initial setup to show the title screen
+    window.onload = () => {
+        showTitleScreen();
+    };
+
+</script>
+</body>
+</html>
